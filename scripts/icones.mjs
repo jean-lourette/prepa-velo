@@ -1,0 +1,3 @@
+import sharp from 'sharp'
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#12263a"/><path d="M0 400 L70 372 L130 388 L210 318 L262 352 L330 296 L512 392 V512 H0Z" fill="#3f6785"/><path d="M322 172 L92 104 V240Z" fill="#ffd24a" opacity=".85"/><path d="M288 420 L302 212 H362 L376 420Z" fill="#fff"/><path d="M297 290 L293.500 342 H370.500 L367 290Z" fill="#d0342c"/><path d="M296 200 H368 V214 H296Z M306 150 H358 V194 H306Z" fill="#fff"/><path d="M298 146 L332 104 L366 146Z" fill="#d0342c"/></svg>`
+for (const n of [180, 192, 512]) await sharp(Buffer.from(svg)).resize(n).png().toFile(new URL(`../public/icone-${n}.png`, import.meta.url).pathname.replace(/%20/g, ' '))
