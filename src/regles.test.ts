@@ -37,6 +37,10 @@ describe('calculs purs', () => {
   it('zones en watts', () => { expect(c.watts(185, 56)).toBe(104); expect(c.watts(185, 75)).toBe(139) })
 })
 
+import { preparer, contexte, type Operation } from './lib/assistant'
+import { annulerProjet, appliquerProjet } from './db'
+const op = (x: Partial<Operation>): Operation => ({ action: 'deplacer', seance_id: null, date: null, titre: null, type: null, sport: null, duree_min: null, km: null, dplus: null, watts: null, fc: null, ressenti: null, intensite: null, detail: null, facultatif: null, ...x })
+
 describe.skipIf(!depart)('avec les données de départ', () => {
   beforeEach(() => initialiser(depart))
   it('importe tout, compteurs justes, semaines cohérentes', async () => {
@@ -104,5 +108,21 @@ describe.skipIf(!depart)('avec les données de départ', () => {
     const date = c.projection(p, 503.75, d.seances, d.courses, '2026-12-22', 21, 28)
     expect(date && date > '2027-01-10' && date < '2027-03-10').toBe(true)
     expect(c.kmPrevus(d.seances.find(s => s.id === 's067')!, d.courses, 21, 28)).toBe(120)
+  })
+  it('assistant : propose, avertit, applique d’un bloc et annule exactement', async () => {
+    const d = await tout(), avant = await exporter('x'); let n = 0; const id = (p: string) => p + 'test' + n++
+    const p = preparer(d, [op({ seance_id: 's001', date: '2026-12-30' }), op({ action: 'supprimer', seance_id: 's005' }), op({ action: 'ajouter', titre: 'Défi de Noël', type: 'velo_route', date: '2026-12-25', km: 20 })], '2026-12-22', id)
+    expect(p.lignes).toEqual(['Déplacer : Test FTP #1, du mardi 22/12 au mercredi 30/12', 'Supprimer : Endurance + vélocité, mercredi 30/12', 'Ajouter : Défi de Noël, vendredi 25/12, 20 km'])
+    expect(p.alertes.join()).toMatch(/Deux jours de vélo de suite \(avec « Sortie Z2 »\)/)
+    expect(preparer(d, [op({ seance_id: 's001', date: '2026-12-30' })], '2026-12-22', id).alertes.join()).toMatch(/même jour/)
+    const a = await appliquerProjet(p); expect((await tout()).seances.find(s => s.id === 's001')!.date).toBe('2026-12-30'); expect(await db.seances.get('s005')).toBeUndefined()
+    await annulerProjet(a); expect(await exporter('x')).toEqual(avant)
+  })
+  it('assistant : saisit une sortie et refuse les propositions incohérentes', async () => {
+    const d = await tout(), id = (p: string) => p + 'z', f = (x: Partial<Operation>) => () => preparer(d, [op(x)], '2026-12-26', id)
+    await appliquerProjet(f({ action: 'saisir_sortie', sport: 'velo_dehors', date: '2026-12-26', km: 40, ressenti: 6 })())
+    expect(await db.seances.get('s003')).toMatchObject({ fait: true, ressenti: 6 }); expect((await kms())[0]).toBe(543.75)
+    for (const x of [{ seance_id: 'inconnue', date: '2027-01-01' }, { seance_id: 's001', date: '2027-02-31' }, { seance_id: 's001' }, { action: 'ajouter', titre: 'X', date: '2027-01-01' }, { action: 'saisir_sortie', sport: 'cap', date: '2027-01-01', km: 5 }] as Partial<Operation>[]) expect(f(x)).toThrow()
+    const t = contexte(d, '2026-12-22'); expect(t).toContain('s001'); expect(t).not.toContain(depart.evenements_sante[0].libelle)
   })
 })

@@ -9,6 +9,7 @@ import { Saisir } from './ecrans/Saisir'
 import { Materiel } from './ecrans/Materiel'
 import { Nutrition } from './ecrans/Nutrition'
 import { Plus } from './ecrans/Plus'
+import { Echange } from './ecrans/Echange'
 import { Bienvenue } from './ecrans/Bienvenue'
 
 const ONGLETS = [['accueil', 'Accueil', Accueil], ['plan', 'Plan', Plan], ['saisir', 'Saisir', Saisir], ['materiel', 'Matériel', Materiel], ['nutrition', 'Nutrition', Nutrition], ['plus', 'Plus', Plus]] as const
@@ -27,11 +28,12 @@ export function App() {
   const dire = useCallback((t: string) => { setMot(t); clearTimeout(minuteur.current); minuteur.current = window.setTimeout(() => setMot(''), 2600) }, [])
   if (d === undefined) return null
   if (d === null) return <Bienvenue />
-  const o = ONGLETS.find(x => x[0] === route[0]) ?? ONGLETS[0], Ecran = o[2]
+  const echange = route[0] === 'echange', o = ONGLETS.find(x => x[0] === route[0]) ?? ONGLETS[0], Ecran = echange ? Echange : o[2]
   return <Ctx.Provider value={{ d, auj, dire }}>
     <Ecran key={route.join('/')} route={route.slice(1)} />
+    {(o[0] === 'accueil' || (o[0] === 'plan' && !route[1])) && !echange && <a className="bouton-echange" href="#/echange"><Icone n="bulle" /><span>Échange</span></a>}
     <div className="toast" role="status">{mot && <span>{mot}</span>}</div>
     <nav className="onglets" aria-label="Navigation">{ONGLETS.map(([id, nom]) =>
-      <a key={id} href={`#/${id}`} aria-current={o[0] === id ? 'page' : undefined}><Icone n={id} /><span>{nom}</span></a>)}</nav>
+      <a key={id} href={`#/${id}`} aria-current={!echange && o[0] === id ? 'page' : undefined}><Icone n={id} /><span>{nom}</span></a>)}</nav>
   </Ctx.Provider>
 }

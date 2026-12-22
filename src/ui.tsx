@@ -15,7 +15,7 @@ export const revenir = (r: string) => { if (history.length > 1) history.back(); 
 const TRACES: Record<string, string> = {
   accueil: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', plan: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4', saisir: 'M12 5v14M5 12h14',
   materiel: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2',
-  nutrition: 'M9 3h6M10 3v4l-2 3v10h8V10l-2-3V3M8 14h8', plus: 'M5 12h.01M12 12h.01M19 12h.01', retour: 'M15 5l-7 7 7 7', suite: 'M9 6l6 6-6 6', coche: 'M5 12.5l4.5 4.5L19 7.5',
+  nutrition: 'M9 3h6M10 3v4l-2 3v10h8V10l-2-3V3M8 14h8', plus: 'M5 12h.01M12 12h.01M19 12h.01', retour: 'M15 5l-7 7 7 7', suite: 'M9 6l6 6-6 6', micro: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3', envoyer: 'M12 19V5M6 11l6-6 6 6', bulle: 'M4 5h16v11H11l-5 4v-4H4z', coche: 'M5 12.5l4.5 4.5L19 7.5',
 }
 export const Icone = ({ n, t = 24 }: { n: string; t?: number }) => (
   <svg width={t} height={t} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={n === 'plus' ? 3.4 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TRACES[n]} /></svg>

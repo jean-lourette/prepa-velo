@@ -185,3 +185,20 @@ export async function changerPiece(pieceId: string, date: string, note: string) 
   const memeJour = await db.activites.where('date').equals(date).primaryKeys()
   await db.evenements.add({ id: nouvelId('e'), pieceId, type: 'changement', date, usure: null, note, exclus: memeJour })
 }
+
+// ——— Propositions de l'assistant
+export interface Annulation { seances: Seance[]; ajoutees: string[]; activites: string[]; liens: { id: string; seanceId: string }[] }
+/** Applique une proposition d'un bloc et renvoie de quoi l'annuler. */
+export const appliquerProjet = (p: { seances: Seance[]; supprimees: string[]; activites: Activite[] }): Promise<Annulation> =>
+  db.transaction('rw', db.seances, db.activites, async () => {
+    const ids = [...p.seances.map(s => s.id), ...p.supprimees], avant = (await db.seances.bulkGet(ids)).filter(s => !!s)
+    const liees = p.supprimees.length ? await db.activites.where('seanceId').anyOf(p.supprimees).toArray() : []
+    for (const a of liees) await db.activites.update(a.id, { seanceId: null })
+    await db.seances.bulkDelete(p.supprimees); await db.seances.bulkPut(p.seances); await db.activites.bulkAdd(p.activites)
+    return { seances: avant, ajoutees: p.seances.map(s => s.id).filter(i => !avant.some(a => a.id === i)), activites: p.activites.map(a => a.id), liens: liees.map(a => ({ id: a.id, seanceId: a.seanceId! })) }
+  })
+export const annulerProjet = (a: Annulation) =>
+  db.transaction('rw', db.seances, db.activites, async () => {
+    await db.activites.bulkDelete(a.activites); await db.seances.bulkDelete(a.ajoutees); await db.seances.bulkPut(a.seances)
+    for (const l of a.liens) await db.activites.update(l.id, { seanceId: l.seanceId })
+  })
