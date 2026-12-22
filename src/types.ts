@@ -49,6 +49,8 @@ export interface Meta {
   modeEmploi: { sujet: string; texte: string }[]
   repereUsure: string; regleTransmission: string; margeAlerte: number
   vitesseDehors: number; vitesseHt: number
+  /** Changements de plan livrés avec une mise à jour, déjà appliqués. */
+  majs?: string[]
 }
 export interface Donnees {
   seances: Seance[]; activites: Activite[]; courses: Course[]; pieces: Piece[]; evenements: EvenementPiece[]

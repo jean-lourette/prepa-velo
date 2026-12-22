@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as c from './lib/calculs'
 import * as j from './lib/dates'
-import { annulerPause, changerPiece, charger, creerPause, db, enregistrerActivite, exporter, importer, importerPlan, initialiser, supprimerActivite } from './db'
-import type { Activite, Sport } from './types'
+import { annulerPause, appliquerMaj, changerPiece, charger, creerPause, db, enregistrerActivite, exporter, importer, importerPlan, initialiser, supprimerActivite } from './db'
+import type { Activite, Seance, Sport } from './types'
 
 const CHEMIN = '../donnees-initiales.json' // données personnelles : hors du dépôt
 const depart = existsSync(CHEMIN) ? JSON.parse(readFileSync(CHEMIN, 'utf8')) : null
@@ -124,5 +124,21 @@ describe.skipIf(!depart)('avec les données de départ', () => {
     expect(await db.seances.get('s003')).toMatchObject({ fait: true, ressenti: 6 }); expect((await kms())[0]).toBe(543.75)
     for (const x of [{ seance_id: 'inconnue', date: '2027-01-01' }, { seance_id: 's001', date: '2027-02-31' }, { seance_id: 's001' }, { action: 'ajouter', titre: 'X', date: '2027-01-01' }, { action: 'saisir_sortie', sport: 'cap', date: '2027-01-01', km: 5 }] as Partial<Operation>[]) expect(f(x)).toThrow()
     const t = contexte(d, '2026-12-22'); expect(t).toContain('s001'); expect(t).not.toContain(depart.evenements_sante[0].libelle)
+  })
+  it('mise à jour du plan : ride le 23, footing le 24, FTP le 30/12, une seule fois', async () => {
+    const autres = (l: Seance[]) => l.filter(s => !['s001', 's002', 's005', 'noel2026'].includes(s.id))
+    await db.seances.update('s003', { notes: 'à moi' }); const avant = await tout()
+    expect(await appliquerMaj()).toBe(true); const d = await tout()
+    expect(d.seances.filter(s => s.date <= '2026-12-30').map(s => `${s.date} ${s.titre}`)).toEqual(['2026-12-23 Ride de Noël', '2026-12-24 Footing détente', '2026-12-26 Sortie Z2', '2026-12-28 Footing + accélérations', '2026-12-30 Test FTP #1'])
+    expect(autres(d.seances)).toEqual(autres(avant.seances)); expect(d.activites).toEqual(avant.activites)
+    expect(d.meta.testsPlanifies.ftp).toEqual(['2026-12-30', '2027-02-22']); expect(d.meta.protocoleFtp[0].texte).toMatch(/^Mercredi 30 décembre/)
+    await db.seances.update('s001', { date: '2026-12-31' }); expect(await appliquerMaj()).toBe(false); expect((await db.seances.get('s001'))!.date).toBe('2026-12-31')
+  })
+  it('mise à jour du plan : respecte ce qui est déjà fait ou déjà réglé', async () => {
+    await db.seances.update('s001', { fait: true }); const modele = (await db.seances.get('s003'))!
+    await appliquerMaj(); expect(await db.seances.get('s001')).toMatchObject({ date: '2026-12-22', fait: true }); expect(await db.seances.get('s005')).toBeDefined()
+    await initialiser(depart); await db.seances.update('s001', { date: '2026-12-30' }); await db.seances.put({ ...modele, id: 'sperso', titre: 'Défi Noël', date: '2026-12-25' })
+    await appliquerMaj(); const b = (await tout()).seances
+    expect(b.filter(s => s.date === '2026-12-30').map(s => s.id)).toEqual(['s001']); expect(b.filter(s => s.date === '2026-12-23').map(s => s.id)).toEqual(['sperso'])
   })
 })

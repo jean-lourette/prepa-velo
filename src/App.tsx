@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { charger } from './db'
+import { appliquerMaj, charger, majAFaire } from './db'
 import { aujourdhui } from './lib/dates'
 import { Ctx, Icone } from './ui'
 import { Accueil } from './ecrans/Accueil'
@@ -26,6 +26,8 @@ export function App() {
     return () => { removeEventListener('hashchange', f); document.removeEventListener('visibilitychange', v); clearInterval(t) }
   }, [])
   const dire = useCallback((t: string) => { setMot(t); clearTimeout(minuteur.current); minuteur.current = window.setTimeout(() => setMot(''), 2600) }, [])
+  const maj = !!d && majAFaire(d)
+  useEffect(() => { if (maj) appliquerMaj().then(ok => { if (ok) dire('Ton plan a été mis à jour') }) }, [maj, dire])
   if (d === undefined) return null
   if (d === null) return <Bienvenue />
   const echange = route[0] === 'echange', o = ONGLETS.find(x => x[0] === route[0]) ?? ONGLETS[0], Ecran = echange ? Echange : o[2]

@@ -202,3 +202,36 @@ export const annulerProjet = (a: Annulation) =>
     await db.activites.bulkDelete(a.activites); await db.seances.bulkDelete(a.ajoutees); await db.seances.bulkPut(a.seances)
     for (const l of a.liens) await db.activites.update(l.id, { seanceId: l.seanceId })
   })
+
+// ——— Changement de plan livré avec une mise à jour, appliqué une seule fois
+const MAJ = 'noel-2026'
+export const majAFaire = (d: Donnees) => !d.meta.majs?.includes(MAJ)
+/** Ride de Noël le 23/12, footing le 24/12, test FTP le 30/12 à la place de l'endurance. Ne touche pas à ce qui est fait ou déjà réglé à la main. */
+export const appliquerMaj = () => db.transaction('rw', db.seances, db.activites, db.meta, async () => {
+  const majs = ((await db.meta.get('majs'))?.valeur ?? []) as string[]
+  if (majs.includes(MAJ)) return false
+  await majMeta({ majs: [...majs, MAJ] })
+  const [test, footing, endurance] = await db.seances.bulkGet(['s001', 's002', 's005'])
+  if (test?.type !== 'test' || footing?.type !== 'course_a_pied') return false // autre plan importé
+  const ride = '2026-12-23', ftp = '2026-12-30'
+  // Un ride déjà ajouté à la main est déplacé plutôt que doublé.
+  const perso = (await db.seances.where('date').between('2026-12-21', '2026-12-27', true, true).toArray())
+    .filter(s => !/^s\d{3}$/.test(s.id) && ['velo_route', 'velo_ht', 'bonus'].includes(s.type))
+  const noel = perso.find(s => /no[eë]l|défi/i.test(s.titre))
+  if (noel) { if (!noel.fait) await db.seances.update(noel.id, { date: ride }) }
+  else if (!perso.some(s => s.date === ride)) await db.seances.add({
+    ...footing, id: 'noel2026', date: ride, titre: 'Ride de Noël', type: 'velo_route', detail: '20 km tranquilles pour ton défi de Noël, en Z2, sans forcer.',
+    duree_texte: '1h', duree_min: 60, intensite: 'Z2', facultatif: false, km_prevus_estimes: 20, dplus_prevu_estime: null, fait: false, ressenti: null, notes: '', saute: false })
+  if (footing.date === ride && !footing.fait) await db.seances.update('s002', { date: '2026-12-24', detail: footing.detail.replace('après le test', 'après le ride de Noël') })
+  if (test.fait) return true
+  const bouge = test.date === '2026-12-22'
+  if (bouge) {
+    await db.seances.update('s001', { date: ftp, semaine: endurance?.semaine ?? test.semaine })
+    const lire = async (c: string) => (await db.meta.get(c))?.valeur
+    const t = await lire('testsPlanifies') as Meta['testsPlanifies'], p = await lire('protocoleFtp') as Meta['protocoleFtp']
+    await majMeta({ testsPlanifies: { ...t, ftp: t.ftp.map(x => (x === test.date ? ftp : x)) }, protocoleFtp: p.map(e => ({ ...e, texte: e.texte.replace('Mardi 22 décembre', 'Mercredi 30 décembre') })) })
+  }
+  if ((bouge || test.date === ftp) && endurance?.date === ftp && !endurance.fait
+    && !(await db.activites.where('seanceId').equals('s005').count())) await db.seances.delete('s005')
+  return true
+})
