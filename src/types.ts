@@ -33,6 +33,14 @@ export interface Test5k { id: string; date: string; secondes: number; origine: s
 export interface Pause { id: string; debut: string; fin: string; motif: string; medical: boolean; seances: string[] }
 export interface Zone { code: string; nom: string; min_pct: number | null; max_pct: number; ressenti: string; usage: string }
 
+export type Reseau = 'instagram' | 'tiktok' | 'youtube' | 'facebook' | 'strava' | 'linkedin'
+export type StatutPost = 'idee' | 'a_tourner' | 'a_monter' | 'pret' | 'publie'
+/** Une publication du calendrier éditorial. Sans date, c'est une idée en réserve. */
+export interface Post {
+  id: string; date: string | null; heure: string; titre: string; reseaux: Reseau[]; format: string
+  statut: StatutPost; accroche: string; contenu: string; legende: string; lien: string
+}
+
 export interface Meta {
   installeLe: string; dernierExport: string | null; lundiS1: string
   prenom: string; preferences: string[]; reperesEffort: string[]
@@ -54,5 +62,5 @@ export interface Meta {
 }
 export interface Donnees {
   seances: Seance[]; activites: Activite[]; courses: Course[]; pieces: Piece[]; evenements: EvenementPiece[]
-  produits: Produit[]; ftps: MesureFtp[]; tests5k: Test5k[]; meta: Meta
+  produits: Produit[]; ftps: MesureFtp[]; tests5k: Test5k[]; posts: Post[]; meta: Meta
 }

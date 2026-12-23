@@ -17,7 +17,7 @@ export function Plus({ route }: { route: string[] }) {
   if (route[0] === 'course') return <FormCourse c={d.courses.find(c => c.id === route[1])} />
   const m = MENU.find(x => x[0] === route[0])
   if (m) return m[3]()
-  return <Page titre="Plus"><ul className="lignes carte"><li><a className="rang" href="#/echange"><span><b>Échange avec Claude</b><small>Parler ou écrire pour ajuster ton plan</small></span><Icone n="suite" t={20} /></a></li>{MENU.map(([id, t, s]) => <li key={id}><a className="rang" href={`#/plus/${id}`}><span><b>{t}</b><small>{s}</small></span><Icone n="suite" t={20} /></a></li>)}</ul></Page>
+  return <Page titre="Plus"><ul className="lignes carte">{MENU.map(([id, t, s]) => <li key={id}><a className="rang" href={`#/plus/${id}`}><span><b>{t}</b><small>{s}</small></span><Icone n="suite" t={20} /></a></li>)}</ul></Page>
 }
 const STATUTS: Record<Course['statut'], string> = { inscrit: 'Inscrit', envisage: 'Envisagé', a_confirmer: 'À confirmer', annule: 'Annulé' }
 function Courses() {

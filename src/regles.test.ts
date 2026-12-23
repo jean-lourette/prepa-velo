@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import * as c from './lib/calculs'
 import * as j from './lib/dates'
 import { annulerPause, appliquerMaj, changerPiece, charger, creerPause, db, enregistrerActivite, exporter, importer, importerPlan, initialiser, supprimerActivite } from './db'
-import type { Activite, Seance, Sport } from './types'
+import type { Activite, Post, Seance, Sport } from './types'
 
 const CHEMIN = '../donnees-initiales.json' // données personnelles : hors du dépôt
 const depart = existsSync(CHEMIN) ? JSON.parse(readFileSync(CHEMIN, 'utf8')) : null
@@ -37,9 +37,6 @@ describe('calculs purs', () => {
   it('zones en watts', () => { expect(c.watts(185, 56)).toBe(104); expect(c.watts(185, 75)).toBe(139) })
 })
 
-import { preparer, contexte, type Operation } from './lib/assistant'
-import { annulerProjet, appliquerProjet } from './db'
-const op = (x: Partial<Operation>): Operation => ({ action: 'deplacer', seance_id: null, date: null, titre: null, type: null, sport: null, duree_min: null, km: null, dplus: null, watts: null, fc: null, ressenti: null, intensite: null, detail: null, facultatif: null, ...x })
 
 describe.skipIf(!depart)('avec les données de départ', () => {
   beforeEach(() => initialiser(depart))
@@ -109,21 +106,13 @@ describe.skipIf(!depart)('avec les données de départ', () => {
     expect(date && date > '2027-01-10' && date < '2027-03-10').toBe(true)
     expect(c.kmPrevus(d.seances.find(s => s.id === 's067')!, d.courses, 21, 28)).toBe(120)
   })
-  it('assistant : propose, avertit, applique d’un bloc et annule exactement', async () => {
-    const d = await tout(), avant = await exporter('x'); let n = 0; const id = (p: string) => p + 'test' + n++
-    const p = preparer(d, [op({ seance_id: 's001', date: '2026-12-30' }), op({ action: 'supprimer', seance_id: 's005' }), op({ action: 'ajouter', titre: 'Défi de Noël', type: 'velo_route', date: '2026-12-25', km: 20 })], '2026-12-22', id)
-    expect(p.lignes).toEqual(['Déplacer : Test FTP #1, du mardi 22/12 au mercredi 30/12', 'Supprimer : Endurance + vélocité, mercredi 30/12', 'Ajouter : Défi de Noël, vendredi 25/12, 20 km'])
-    expect(p.alertes.join()).toMatch(/Deux jours de vélo de suite \(avec « Sortie Z2 »\)/)
-    expect(preparer(d, [op({ seance_id: 's001', date: '2026-12-30' })], '2026-12-22', id).alertes.join()).toMatch(/même jour/)
-    const a = await appliquerProjet(p); expect((await tout()).seances.find(s => s.id === 's001')!.date).toBe('2026-12-30'); expect(await db.seances.get('s005')).toBeUndefined()
-    await annulerProjet(a); expect(await exporter('x')).toEqual(avant)
-  })
-  it('assistant : saisit une sortie et refuse les propositions incohérentes', async () => {
-    const d = await tout(), id = (p: string) => p + 'z', f = (x: Partial<Operation>) => () => preparer(d, [op(x)], '2026-12-26', id)
-    await appliquerProjet(f({ action: 'saisir_sortie', sport: 'velo_dehors', date: '2026-12-26', km: 40, ressenti: 6 })())
-    expect(await db.seances.get('s003')).toMatchObject({ fait: true, ressenti: 6 }); expect((await kms())[0]).toBe(543.75)
-    for (const x of [{ seance_id: 'inconnue', date: '2027-01-01' }, { seance_id: 's001', date: '2027-02-31' }, { seance_id: 's001' }, { action: 'ajouter', titre: 'X', date: '2027-01-01' }, { action: 'saisir_sortie', sport: 'cap', date: '2027-01-01', km: 5 }] as Partial<Operation>[]) expect(f(x)).toThrow()
-    const t = contexte(d, '2026-12-22'); expect(t).toContain('s001'); expect(t).not.toContain(depart.evenements_sante[0].libelle)
+  it('publications : sauvegardées, restaurées, et une ancienne sauvegarde passe encore', async () => {
+    const post = (id: string, date: string | null): Post => ({ id, date, heure: '18:00', titre: id, reseaux: ['instagram'], format: 'Vidéo courte', statut: 'idee', accroche: '', contenu: '', legende: '', lien: '' })
+    await db.posts.bulkAdd([post('idee', null), post('b', '2027-01-05'), post('a', '2027-01-02')])
+    expect((await tout()).posts.map(p => p.id)).toEqual(['a', 'b', 'idee'])
+    const s = JSON.parse(JSON.stringify(await exporter('x'))); await db.posts.clear(); await importer(s); expect((await tout()).posts).toHaveLength(3)
+    const { posts, ...anciennes } = s.tables; await importer({ ...s, version: 1, tables: anciennes }); expect((await tout()).posts).toEqual([]); expect((await tout()).seances).toHaveLength(91)
+    await expect(importer({ ...s, tables: anciennes })).rejects.toThrow()
   })
   it('mise à jour du plan : ride le 23, footing le 24, FTP le 30/12, une seule fois', async () => {
     const autres = (l: Seance[]) => l.filter(s => !['s001', 's002', 's005', 'noel2026'].includes(s.id))

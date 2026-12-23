@@ -12,7 +12,6 @@
     "publier": "sh scripts/publier.sh"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.24.0",
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "dexie": "^4.4.7",

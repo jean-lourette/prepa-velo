@@ -1,12 +1,12 @@
 import Dexie, { type Table } from 'dexie'
-import type { Activite, Course, Donnees, EvenementPiece, MesureFtp, Meta, Piece, Produit, Seance, Test5k } from './types'
+import type { Activite, Course, Donnees, EvenementPiece, MesureFtp, Meta, Piece, Post, Produit, Seance, Test5k } from './types'
 import { aujourdhui, ecartJours, lundiDe, plusJours } from './lib/dates'
 import { lireChrono } from './lib/calculs'
 
 class Base extends Dexie {
   seances!: Table<Seance, string>; activites!: Table<Activite, string>; courses!: Table<Course, string>
   pieces!: Table<Piece, string>; evenements!: Table<EvenementPiece, string>; produits!: Table<Produit, string>
-  ftps!: Table<MesureFtp, string>; tests5k!: Table<Test5k, string>
+  ftps!: Table<MesureFtp, string>; tests5k!: Table<Test5k, string>; posts!: Table<Post, string>
   meta!: Table<{ cle: string; valeur: unknown }, string>
   constructor() {
     super('prepa')
@@ -14,10 +14,11 @@ class Base extends Dexie {
       seances: 'id, date', activites: 'id, date, seanceId', courses: 'id', pieces: 'id', evenements: 'id, pieceId',
       produits: 'id', ftps: 'id, date', tests5k: 'id, date', meta: 'cle',
     })
+    this.version(2).stores({ posts: 'id, date' })
   }
 }
 export const db = new Base()
-const TABLES = ['seances', 'activites', 'courses', 'pieces', 'evenements', 'produits', 'ftps', 'tests5k', 'meta'] as const
+const TABLES = ['seances', 'activites', 'courses', 'pieces', 'evenements', 'produits', 'ftps', 'tests5k', 'posts', 'meta'] as const
 const toutes = () => TABLES.map(t => db.table(t))
 
 export const nouvelId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -26,9 +27,10 @@ export async function charger(): Promise<Donnees | null> {
   return db.transaction('r', toutes(), async () => {
     const m = await db.meta.toArray()
     if (!m.length) return null
-    const [seances, activites, courses, pieces, evenements, produits, ftps, tests5k] = await Promise.all([
+    const [seances, activites, courses, pieces, evenements, produits, ftps, tests5k, posts] = await Promise.all([
       db.seances.toArray(), db.activites.toArray(), db.courses.toArray(), db.pieces.toArray(),
-      db.evenements.toArray(), db.produits.toArray(), db.ftps.toArray(), db.tests5k.toArray()])
+      db.evenements.toArray(), db.produits.toArray(), db.ftps.toArray(), db.tests5k.toArray(), db.posts.toArray()])
+    posts.sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.heure.localeCompare(b.heure) || a.id.localeCompare(b.id))
     seances.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
     activites.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || b.ordre - a.ordre)
     courses.sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
@@ -36,7 +38,7 @@ export async function charger(): Promise<Donnees | null> {
     evenements.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
     produits.sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
     ftps.sort((a, b) => a.date.localeCompare(b.date)); tests5k.sort((a, b) => a.date.localeCompare(b.date))
-    return { seances, activites, courses, pieces, evenements, produits, ftps, tests5k, meta: Object.fromEntries(m.map(x => [x.cle, x.valeur])) as unknown as Meta }
+    return { seances, activites, courses, pieces, evenements, produits, ftps, tests5k, posts, meta: Object.fromEntries(m.map(x => [x.cle, x.valeur])) as unknown as Meta }
   })
 }
 export const majMeta = (v: Partial<Meta>) => db.meta.bulkPut(Object.entries(v).map(([cle, valeur]) => ({ cle, valeur })))
@@ -82,7 +84,7 @@ export async function initialiser(d: any) {
     modeEmploi: d.mode_d_emploi, repereUsure: t.reperes_usure, regleTransmission: t.regle, margeAlerte: t.marge_alerte_km,
     vitesseDehors: 21, vitesseHt: 28,
   }
-  await remplacerTout({ seances, activites, courses: d.courses, pieces, evenements, produits: [], ftps: [], tests5k: [],
+  await remplacerTout({ seances, activites, courses: d.courses, pieces, evenements, produits: [], ftps: [], tests5k: [], posts: [],
     meta: Object.entries(meta).map(([cle, valeur]) => ({ cle, valeur })) })
 }
 
@@ -98,13 +100,15 @@ export async function exporter(quand = aujourdhui()) {
   const tables: any = {}
   await db.transaction('r', toutes(), async () => { for (const n of TABLES) tables[n] = await db.table(n).toArray() })
   tables.meta = tables.meta.map((m: any) => (m.cle === 'dernierExport' ? { ...m, valeur: quand } : m))
-  return { format: FORMAT, version: 1, exporte_le: quand, tables }
+  return { format: FORMAT, version: 2, exporte_le: quand, tables }
 }
 export async function importer(j: any) {
-  if (j?.format !== FORMAT || !TABLES.every(t => Array.isArray(j.tables?.[t])) || !j.tables.meta.length)
+  // Les sauvegardes d'avant la rubrique Réseaux n'ont pas de publications.
+  const tables = j?.version === 1 ? { posts: [], ...j.tables } : j?.tables
+  if (j?.format !== FORMAT || !TABLES.every(t => Array.isArray(tables?.[t])) || !tables.meta.length)
     throw new Error("Ce fichier n'est pas une sauvegarde de l'appli.")
-  if (j.version > 1) throw new Error("Cette sauvegarde vient d'une version plus récente de l'appli.")
-  await remplacerTout(j.tables)
+  if (j.version > 2) throw new Error("Cette sauvegarde vient d'une version plus récente de l'appli.")
+  await remplacerTout(tables)
 }
 
 /** Remplace le plan en gardant ce qui a été fait, rapproché par date et type. */
@@ -185,23 +189,6 @@ export async function changerPiece(pieceId: string, date: string, note: string) 
   const memeJour = await db.activites.where('date').equals(date).primaryKeys()
   await db.evenements.add({ id: nouvelId('e'), pieceId, type: 'changement', date, usure: null, note, exclus: memeJour })
 }
-
-// ——— Propositions de l'assistant
-export interface Annulation { seances: Seance[]; ajoutees: string[]; activites: string[]; liens: { id: string; seanceId: string }[] }
-/** Applique une proposition d'un bloc et renvoie de quoi l'annuler. */
-export const appliquerProjet = (p: { seances: Seance[]; supprimees: string[]; activites: Activite[] }): Promise<Annulation> =>
-  db.transaction('rw', db.seances, db.activites, async () => {
-    const ids = [...p.seances.map(s => s.id), ...p.supprimees], avant = (await db.seances.bulkGet(ids)).filter(s => !!s)
-    const liees = p.supprimees.length ? await db.activites.where('seanceId').anyOf(p.supprimees).toArray() : []
-    for (const a of liees) await db.activites.update(a.id, { seanceId: null })
-    await db.seances.bulkDelete(p.supprimees); await db.seances.bulkPut(p.seances); await db.activites.bulkAdd(p.activites)
-    return { seances: avant, ajoutees: p.seances.map(s => s.id).filter(i => !avant.some(a => a.id === i)), activites: p.activites.map(a => a.id), liens: liees.map(a => ({ id: a.id, seanceId: a.seanceId! })) }
-  })
-export const annulerProjet = (a: Annulation) =>
-  db.transaction('rw', db.seances, db.activites, async () => {
-    await db.activites.bulkDelete(a.activites); await db.seances.bulkDelete(a.ajoutees); await db.seances.bulkPut(a.seances)
-    for (const l of a.liens) await db.activites.update(l.id, { seanceId: l.seanceId })
-  })
 
 // ——— Changement de plan livré avec une mise à jour, appliqué une seule fois
 const MAJ = 'noel-2026'
