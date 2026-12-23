@@ -34,11 +34,13 @@ export interface Pause { id: string; debut: string; fin: string; motif: string; 
 export interface Zone { code: string; nom: string; min_pct: number | null; max_pct: number; ressenti: string; usage: string }
 
 export type Reseau = 'instagram' | 'tiktok' | 'youtube' | 'facebook' | 'strava' | 'linkedin'
-export type StatutPost = 'idee' | 'a_tourner' | 'a_monter' | 'pret' | 'publie'
+export type StatutPost = 'idee' | 'script' | 'a_confirmer' | 'a_tourner' | 'a_monter' | 'pret' | 'programme' | 'publie'
 /** Une publication du calendrier éditorial. Sans date, c'est une idée en réserve. */
 export interface Post {
   id: string; date: string | null; heure: string; titre: string; reseaux: Reseau[]; format: string
   statut: StatutPost; accroche: string; contenu: string; legende: string; lien: string
+  /** Absents des publications créées avant l'arrivée du calendrier. L'heure principale est celle d'Instagram. */
+  heureTiktok?: string; serie?: string; calendrier?: '' | 'principal' | 'secondaire'; bloque?: boolean; materiel?: string; stats?: string
 }
 
 export interface Meta {

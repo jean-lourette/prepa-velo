@@ -6,5 +6,6 @@ Appli mobile (PWA) de suivi d'entraînement vélo et course à pied. Tout est st
 
 - `npm run dev` : développement
 - `npm test` : tests des règles de calcul
-- `npm run chiffrer` : rechiffre `../donnees-initiales.json`
+- `python3 -I scripts/calendrier.py <classeur.xlsx>` : convertit le calendrier éditorial en `../calendrier-editorial.json`
+- `npm run chiffrer` : rechiffre ce calendrier (`npm run chiffrer -- depart` : aussi `../donnees-initiales.json`)
 - `npm run publier` : construit et met en ligne

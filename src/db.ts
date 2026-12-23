@@ -222,3 +222,19 @@ export const appliquerMaj = () => db.transaction('rw', db.seances, db.activites,
     && !(await db.activites.where('seanceId').equals('s005').count())) await db.seances.delete('s005')
   return true
 })
+
+// ——— Calendrier éditorial livré avec une mise à jour, ajouté une seule fois
+const CALENDRIER = 'calendrier-2026-12-23'
+export const calendrierAFaire = (d: Donnees) => !d.meta.majs?.includes(CALENDRIER)
+/** Ajoute les publications livrées sans toucher à celles déjà saisies ; une même date avec le même titre n'est pas doublée. */
+export const ajouterCalendrier = (j: any) => db.transaction('rw', db.posts, db.meta, async () => {
+  if (!Array.isArray(j?.posts) || !j.posts.every((p: any) => p?.id && p.titre && p.statut)) throw new Error('Le calendrier reçu est incomplet.')
+  const majs = ((await db.meta.get('majs'))?.valeur ?? []) as string[]
+  if (majs.includes(CALENDRIER)) return 0
+  const cle = (p: Post) => `${p.date}|${p.titre.trim().toLowerCase()}`
+  const la = await db.posts.toArray(), ids = new Set(la.map(p => p.id)), vus = new Set(la.map(cle))
+  const neuves = (j.posts as Post[]).filter(p => !ids.has(p.id) && !vus.has(cle(p)))
+  await db.posts.bulkAdd(neuves)
+  await majMeta({ majs: [...majs, CALENDRIER] })
+  return neuves.length
+})

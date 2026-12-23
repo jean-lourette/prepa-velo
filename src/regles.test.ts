@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as c from './lib/calculs'
 import * as j from './lib/dates'
-import { annulerPause, appliquerMaj, changerPiece, charger, creerPause, db, enregistrerActivite, exporter, importer, importerPlan, initialiser, supprimerActivite } from './db'
+import { ajouterCalendrier, annulerPause, calendrierAFaire, appliquerMaj, changerPiece, charger, creerPause, db, enregistrerActivite, exporter, importer, importerPlan, initialiser, supprimerActivite } from './db'
 import type { Activite, Post, Seance, Sport } from './types'
 
 const CHEMIN = '../donnees-initiales.json' // données personnelles : hors du dépôt
@@ -113,6 +113,16 @@ describe.skipIf(!depart)('avec les données de départ', () => {
     const s = JSON.parse(JSON.stringify(await exporter('x'))); await db.posts.clear(); await importer(s); expect((await tout()).posts).toHaveLength(3)
     const { posts, ...anciennes } = s.tables; await importer({ ...s, version: 1, tables: anciennes }); expect((await tout()).posts).toEqual([]); expect((await tout()).seances).toHaveLength(91)
     await expect(importer({ ...s, tables: anciennes })).rejects.toThrow()
+  })
+  it('calendrier livré : ajouté une fois, sans toucher aux publications déjà saisies', async () => {
+    const post = (id: string, titre: string): Post => ({ id, date: '2027-01-05', heure: '', titre, reseaux: [], format: 'Vidéo', statut: 'idee', accroche: '', contenu: '', legende: '', lien: '' })
+    await db.posts.bulkAdd([post('moi', 'Épisode A'), { ...post('calP2', 'À moi'), statut: 'pret' }])
+    await expect(ajouterCalendrier({ posts: [{ id: 'x' }] })).rejects.toThrow(); expect(calendrierAFaire(await tout())).toBe(true)
+    const livre = { posts: [post('calP1', 'ÉPISODE A'), post('calP2', 'autre'), post('calP3', 'Épisode C')] }
+    expect(await ajouterCalendrier(livre)).toBe(1); let d = await tout()
+    expect(d.posts.map(p => p.id)).toEqual(['calP2', 'calP3', 'moi']); expect(d.posts[0]).toMatchObject({ titre: 'À moi', statut: 'pret' }); expect(calendrierAFaire(d)).toBe(false)
+    await db.posts.delete('calP3'); expect(await ajouterCalendrier(livre)).toBe(0); expect((await tout()).posts).toHaveLength(2)
+    await appliquerMaj(); expect((await tout()).meta.majs).toHaveLength(2)
   })
   it('mise à jour du plan : ride le 23, footing le 24, FTP le 30/12, une seule fois', async () => {
     const autres = (l: Seance[]) => l.filter(s => !['s001', 's002', 's005', 'noel2026'].includes(s.id))
