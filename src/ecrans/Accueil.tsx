@@ -3,7 +3,6 @@ import { dateCourte, dateLongue, ecartJours, lundiDe, moisNom, numeroSemaine, pl
 import type { Course, Donnees } from '../types'
 import { majMeta } from '../db'
 import { MiseAJour } from './MiseAJour'
-import { CarteNotifs } from './Notifs'
 import { Bandeau, BlocTournage, cocher, Icone, LigneSeance, Pastille, useApp } from '../ui'
 
 /** La saison dessinée comme un profil de course : une semaine = un point, la hauteur = le temps prévu. */
@@ -41,7 +40,7 @@ export function Accueil() {
   const usees = d.pieces.map(x => ({ x, km: compteur(x, d.activites, d.evenements) })).filter(({ x, km }) => etatPiece(km, x.seuil, m.margeAlerte) !== 'ok')
   return <main className="page">
     {but && <section className="hero"><p>{m.prenom}, plus que</p><h1><b>J-{ecartJours(auj, but.date!)}</b> avant {but.nom.replace(/^.*: /, '')}</h1><p>{dateLongue(but.date!)}{but.heure && `, ${+but.heure.slice(0, 2)} h`}</p><Profil d={d} auj={auj} but={but} /></section>}
-    <MiseAJour /><CarteNotifs />
+    <MiseAJour />
     {pause && <Bandeau ton="alerte"><b>{auj <= pause.fin ? `Pause en cours jusqu'au ${dateCourte(pause.fin)}.` : 'Reprise après ta pause.'}</b> Reprends progressivement{pause.medical ? ', et uniquement avec le feu vert de ton médecin.' : '.'}</Bandeau>}
     {p ? <section className="carte prochaine" data-type={p.type}><h2>Prochaine séance</h2><p className="quand">{dateLongue(p.date)} · {relatif(p.date, auj)}</p><h3>{p.titre}</h3>
       <p className="infos"><Pastille type={p.type} />{p.duree_min && <span>{p.duree_texte}</span>}{p.facultatif && <span className="badge">facultatif</span>}</p><p>{p.detail}</p><BlocTournage t={p.tournage} />

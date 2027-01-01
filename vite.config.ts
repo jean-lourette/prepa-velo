@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react(), VitePWA({
     registerType: 'autoUpdate',
     includeAssets: ['icone-180.png'],
-    workbox: { importScripts: ['notifs-sw.js'], globPatterns: ['**/*.{js,css,html,woff2,png,json}'] },
+    workbox: { globPatterns: ['**/*.{js,css,html,woff2,png,json}'] },
     manifest: {
       name: 'Prépa vélo', short_name: 'Prépa', description: "Plan d'entraînement, sorties, matériel et nutrition", lang: 'fr', display: 'standalone', orientation: 'portrait',
       start_url: './', scope: './', background_color: '#12263a', theme_color: '#12263a',

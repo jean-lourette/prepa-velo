@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { existsSync, readFileSync } from 'node:fs'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import * as c from './lib/calculs'
 import * as j from './lib/dates'
 import { annulerPause, appliquerProgramme, changerPiece, charger, creerPause, db, enregistrerActivite, exporter, importer, importerPlan, initialiser, majAFaire, supprimerActivite } from './db'
@@ -154,18 +154,4 @@ describe.skipIf(!depart || !maj)('programme 2027', () => {
     expect(p('calP119')).toBeUndefined(); expect(p('calP015')).toMatchObject({ date: '2027-01-19' }); expect(p('pmoi')).toBeDefined()
   })
   it('un fichier incomplet ne touche à rien', async () => { await noel(); await expect(appliquerProgramme({ seances: maj.seances })).rejects.toThrow(); expect(majAFaire(await tout())).toBe(true); expect(await db.seances.get('noel2026')).toBeDefined() })
-  it('notifications : le texte vient du téléphone', async () => {
-    const montre: any[] = [], ecoute: Record<string, (e: any) => void> = {}
-    const sw = { registration: { scope: 'https://x/', showNotification: async (titre: string, o: any) => { montre.push({ titre, ...o }) } }, addEventListener: (n: string, f: any) => { ecoute[n] = f } }
-    new Function('self', 'indexedDB', readFileSync('public/notifs-sw.js', 'utf8'))(sw, indexedDB)
-    const recevoir = async (jour: string, moment: string) => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${jour}T09:00:00`) }); let p: any; ecoute.push({ data: { text: () => moment }, waitUntil: (x: any) => { p = x } }); await p; vi.useRealTimers(); return montre.at(-1) }
-    await initialiser(depart); await appliquerProgramme(maj)
-    const sortie = await recevoir('2027-01-09', 'matin')
-    expect(sortie.titre).toBe("Aujourd'hui : Sortie longue"); expect(sortie.body).toBe(`1h45 · Z2 · environ 38 km\nÀ filmer : ${maj.seances.find((s: any) => s.id === 's009').tournage.quoi}`); expect(sortie.data).toBe('#/plan/s009')
-    expect(await recevoir('2027-01-04', 'matin')).toMatchObject({ titre: "À filmer aujourd'hui" })
-    expect((await recevoir('2027-01-07', 'soir')).body).toBe(`${maj.posts.find((p: Post) => p.date === '2027-01-07').titre} (Vidéo face cam)`); expect((await recevoir('2027-03-16', 'soir')).titre).toBe('2 publications à mettre en ligne')
-    await db.seances.update('s009', { fait: true }); expect((await recevoir('2027-01-09', 'matin')).titre).toBe("Pas de séance aujourd'hui")
-    const { prive } = { prive: depart.evenements_sante.map((e: any) => e.libelle) } // rien de médical sur l'écran verrouillé
-    for (const s of maj.seances.filter((x: any) => !x.fait && x.type !== 'repos')) { const n = await recevoir(s.date, 'matin'); for (const mot of prive.join(' ').split(/[^\p{L}]+/u).filter((w: string) => w.length > 8)) expect(`${n.titre} ${n.body}`.toLowerCase()).not.toContain(mot.toLowerCase()) }
-  })
 })

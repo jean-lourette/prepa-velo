@@ -66,8 +66,6 @@ export interface Meta {
   majs?: string[]
   /** Tournages à la maison, sans séance. */
   tournages?: (Tournage & { id: string; date: string; fait: boolean })[]
-  /** Abonnement de ce téléphone dont le code a été envoyé, ou 'plus_tard'. */
-  notifs?: string
 }
 export interface Donnees {
   seances: Seance[]; activites: Activite[]; courses: Course[]; pieces: Piece[]; evenements: EvenementPiece[]
