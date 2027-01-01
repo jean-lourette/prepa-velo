@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import { ajouterCalendrier, calendrierAFaire, db, nouvelId } from '../db'
+import { useState } from 'react'
+import { db, nouvelId } from '../db'
 import { dateCourte, dateLongue, lundiDe, plusJours } from '../lib/dates'
-import { lireCalendrier, ouvrir } from '../lib/ouverture'
+import { MiseAJour } from './MiseAJour'
 import type { Post, Reseau, StatutPost } from '../types'
 import { Champ, Icone, Liste, Page, revenir, useApp, Zone } from '../ui'
 
@@ -20,25 +20,6 @@ const LignePost = ({ p }: { p: Post }) => <li className="seance" data-statut={p.
     <span className="infos"><span className="pastille">{STATUTS[p.statut]}</span>{p.calendrier === 'principal' && <span className="badge">Principal</span>}<span>{p.format}</span>{p.reseaux.length > 0 && <span>{p.reseaux.map(r => RESEAUX[r]).join(', ')}</span>}</span></a></li>
 const Bloc = ({ titre, posts }: { titre: string; posts: Post[] }) => posts.length ? <section><h2>{titre}</h2><ul className="seances">{posts.map(p => <LignePost key={p.id} p={p} />)}</ul></section> : null
 
-/** Le calendrier livré se charge tout seul à la première visite ; le code n'est demandé que si le téléphone n'a plus les données de départ. */
-function Chargement() {
-  const { dire } = useApp(), [etat, setEtat] = useState<'charge' | 'code' | 'panne'>('charge'), [err, setErr] = useState(''), [code, setCode] = useState(''), lance = useRef(false)
-  const essayer = async (c?: string) => {
-    setEtat('charge'); setErr('')
-    try {
-      if (c != null) await ouvrir(c)
-      const j = await lireCalendrier()
-      if (!j) return setEtat('code')
-      const n = await ajouterCalendrier(j); if (n) dire(`${n} publications ajoutées`)
-    } catch (e) { setErr((e as Error).message); setEtat(c != null ? 'code' : 'panne') }
-  }
-  useEffect(() => { if (!lance.current) { lance.current = true; essayer() } }, [])
-  return <form className="carte" onSubmit={e => { e.preventDefault(); essayer(etat === 'code' ? code : undefined) }}><h2>Ton calendrier éditorial</h2>
-    {etat === 'charge' && <p role="status">Chargement…</p>}
-    {etat === 'code' && <><p>Entre ton code d'ouverture pour ajouter tes publications.</p><Champ l="Code d'ouverture" value={code} onChange={e => setCode(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="xxxx-xxxx-xxxx" /></>}
-    {err && <p className="erreur" role="alert">{err}</p>}
-    {etat !== 'charge' && <button className="principal">{etat === 'code' ? 'Ajouter mes publications' : 'Réessayer'}</button>}</form>
-}
 const memoire = { jour: '' }
 const moisDe = (j: string, n: number) => { const [a, m] = j.split('-').map(Number); return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 10) }
 function Calendrier() {
@@ -51,7 +32,7 @@ function Calendrier() {
   const glisser = (n: number) => { const m = moisDe(jour, n); choisir(m.slice(0, 7) === auj.slice(0, 7) ? auj : m) }
   const aFaire = d.posts.filter(p => p.statut !== 'publie'), idees = aFaire.filter(p => !p.date)
   return <Page titre="Réseaux" action={<a className="petit" href="#/reseaux/nouvelle">Ajouter</a>}>
-    {calendrierAFaire(d) && <Chargement />}
+    <MiseAJour />
     <section className="carte"><div className="mois"><button className="rond" aria-label="Mois précédent" onClick={() => glisser(-1)}><Icone n="retour" /></button><h2 aria-live="polite">{nom}</h2><button className="rond" aria-label="Mois suivant" onClick={() => glisser(1)}><Icone n="suite" /></button></div>
       <div className="grille-mois">{['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x, i) => <span key={i} aria-hidden="true">{x}</span>)}
         {cases.map(j => { if (j < debut || j >= fin) return <span key={j} />

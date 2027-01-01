@@ -16,12 +16,12 @@ export async function ouvrir(codeBrut: string) {
   localStorage.setItem(CLE, texte)
   return JSON.parse(texte)
 }
-/** Le calendrier éditorial, chiffré avec une clé tirée des données de départ déjà ouvertes sur ce téléphone. Null si elles manquent ou ne correspondent pas : il faut alors le code. */
-export async function lireCalendrier(): Promise<unknown | null> {
+/** La mise à jour du programme, chiffrée avec une clé tirée des données de départ déjà ouvertes sur ce téléphone. Null si elles manquent ou ne correspondent pas : il faut alors le code. */
+export async function lireMaj(): Promise<unknown | null> {
   const depart = localStorage.getItem(CLE)
   if (!depart) return null
-  const r = await fetch(import.meta.env.BASE_URL + 'calendrier.json').catch(() => null)
-  if (!r?.ok) throw new Error('Impossible de charger ton calendrier. Vérifie ta connexion internet, puis réessaie.')
+  const r = await fetch(import.meta.env.BASE_URL + 'maj.json').catch(() => null)
+  if (!r?.ok) throw new Error('Impossible de charger ta mise à jour. Vérifie ta connexion internet, puis réessaie.')
   const c = await r.json(), graine = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('calendrier:' + depart))
   const cle = await crypto.subtle.importKey('raw', graine, 'AES-GCM', false, ['decrypt'])
   try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: octets(c.iv) }, cle, octets(c.data)))) } catch { return null }

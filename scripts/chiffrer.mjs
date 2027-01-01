@@ -1,5 +1,5 @@
 // Chiffre les données personnelles : l'adresse de l'appli est publique, pas les données.
-// `npm run chiffrer` refait le calendrier éditorial ; `npm run chiffrer -- depart` refait aussi les données de départ.
+// `npm run chiffrer` refait la mise à jour du programme ; `npm run chiffrer -- depart` refait aussi les données de départ.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomInt, webcrypto as w } from 'node:crypto'
 const ici = p => new URL(p, import.meta.url), b = x => Buffer.from(x).toString('base64'), octets = t => new TextEncoder().encode(t)
@@ -20,7 +20,7 @@ if (process.argv.includes('depart')) {
   writeFileSync(ici('../public/depart.json'), JSON.stringify({ sel: b(sel), iter: ITER, ...await chiffrer(cle, depart) }))
   console.log('public/depart.json chiffré')
 }
-// La clé du calendrier vient des données de départ déjà ouvertes sur le téléphone : pas de code à retaper.
+// La clé vient des données de départ déjà ouvertes sur le téléphone : pas de code à retaper.
 const cle = await w.subtle.importKey('raw', await w.subtle.digest('SHA-256', octets('calendrier:' + depart)), 'AES-GCM', false, ['encrypt'])
-writeFileSync(ici('../public/calendrier.json'), JSON.stringify(await chiffrer(cle, lire('../../calendrier-editorial.json'))))
-console.log('public/calendrier.json chiffré')
+writeFileSync(ici('../public/maj.json'), JSON.stringify(await chiffrer(cle, lire('../../maj-2027-01-01.json'))))
+console.log('public/maj.json chiffré')

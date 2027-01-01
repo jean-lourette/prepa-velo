@@ -7,11 +7,12 @@ import { resume } from '../lib/resume'
 import type { Course } from '../types'
 import { Bandeau, Champ, Graphe, Icone, Liste, Page, revenir, useApp, Zone } from '../ui'
 import { Installation, lireFichier } from './Bienvenue'
+import { ReglageNotifs } from './Notifs'
 
 const MENU: [string, string, string, () => React.ReactNode][] = [
   ['courses', 'Courses', 'Dates, objectifs et résultats', () => <Courses />], ['allures', 'Allures course à pied', 'Calculées depuis ton 5 km', () => <Allures />], ['zones', 'Zones vélo', 'Tes watts par zone', () => <Zones />],
   ['tests', 'Tests', 'FTP et 5 km', () => <Tests />], ['emploi', "Mode d'emploi", 'Les règles du plan', () => <Emploi />], ['installer', "Installer l'appli", 'Sur iPhone et Android', () => <Page titre="Installer l'appli" retour="plus"><Installation /></Page>],
-  ['reglages', 'Réglages et sauvegarde', 'Export, import, résumé pour Claude', () => <Reglages />]]
+  ['reglages', 'Réglages et sauvegarde', 'Notifications, export, import, résumé', () => <Reglages />]]
 export function Plus({ route }: { route: string[] }) {
   const { d } = useApp()
   if (route[0] === 'course') return <FormCourse c={d.courses.find(c => c.id === route[1])} />
@@ -24,7 +25,7 @@ function Courses() {
   const { d, auj } = useApp()
   return <Page titre="Courses" retour="plus" action={<a className="petit" href="#/plus/course/nouvelle">Ajouter</a>}>{d.courses.map(c => <a className="carte course" key={c.id} href={`#/plus/course/${c.id}`} data-annule={c.statut === 'annule' || undefined}>
     <span className="rang"><b>{c.nom}</b>{c.date && c.date >= auj && <b className="compteur">J-{ecartJours(auj, c.date)}</b>}</span><span>{c.date_texte}</span><span className="doux">{c.format}</span>
-    <span className="infos"><span className="badge">{STATUTS[c.statut]}</span><span className="badge">Priorité {c.priorite}</span></span><span>Objectif : {c.objectif}</span>{c.resultat_temps && <span><b>Résultat : {c.resultat_temps}</b>{c.resultat_classement && `, ${c.resultat_classement}`}</span>}</a>)}</Page>
+    <span className="infos"><span className="badge">{STATUTS[c.statut]}</span><span className="badge">Priorité {c.priorite}</span></span>{c.objectif && <span>Objectif : {c.objectif}</span>}{c.resultat_temps && <span><b>Résultat : {c.resultat_temps}</b>{c.resultat_classement && `, ${c.resultat_classement}`}</span>}</a>)}</Page>
 }
 function FormCourse({ c }: { c?: Course }) {
   const { dire } = useApp(), [v, setV] = useState<Course>(c ?? { id: '', nom: '', date: null, date_texte: '', format: '', statut: 'envisage', priorite: 'C', objectif: '', notes: '' })
@@ -82,6 +83,7 @@ function Reglages() {
   return <Page titre="Réglages" retour="plus">{err && <p className="erreur" role="alert">{err}</p>}
     <section className="carte"><h2>Sauvegarde</h2><p>Tes données ne sont que sur ce téléphone. Enregistre une sauvegarde toutes les deux semaines, dans Fichiers ou par mail à toi-même.</p><p className="doux">Dernière sauvegarde : {m.dernierExport ? dateLongue(m.dernierExport) : 'aucune'}</p>
       <div className="actions"><button className="principal" onClick={exportFichier}>Sauvegarder mes données</button>{choisir('Restaurer une sauvegarde', 'Remplacer toutes les données actuelles par celles de ce fichier ?', async j => { await importer(j); return 'Données restaurées' })}</div></section>
+    <ReglageNotifs />
     <section className="carte"><h2>Résumé pour Claude</h2><p>Les 7 derniers jours, à coller dans Claude pour ajuster ton plan.</p><button className="principal" onClick={() => navigator.clipboard.writeText(texte).then(() => dire('Résumé copié'), () => setErr('La copie est bloquée ici. Ouvre le texte ci-dessous et copie-le à la main.'))}>Copier le résumé</button><details><summary>Voir le texte</summary><textarea readOnly rows={12} value={texte} aria-label="Résumé" /></details></section>
     <section className="carte"><h2>Nouveau plan</h2><p>Remplace les séances à partir d'un fichier fourni par Claude. Ce que tu as déjà fait est conservé.</p>{choisir('Importer un plan mis à jour', 'Remplacer le plan par celui de ce fichier ? Les séances faites et leurs saisies sont gardées.', async j => { const r = await importerPlan(j); return `Plan importé : ${r.total} séances` })}</section>
     <form className="carte" onSubmit={async e => { e.preventDefault(); const a = lire(vd), b = lire(vh); if (a && b) { await majMeta({ vitesseDehors: a, vitesseHt: b }); dire('Vitesses enregistrées') } }}><h2>Vitesses pour les estimations</h2><div className="deux"><Champ l="Dehors" unite="km/h" inputMode="decimal" value={vd} onChange={e => setVd(e.target.value)} /><Champ l="Home trainer" unite="km/h" inputMode="decimal" value={vh} onChange={e => setVh(e.target.value)} /></div><button className="secondaire" disabled={!lire(vd) || !lire(vh)}>Enregistrer</button></form>

@@ -72,3 +72,5 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; } th, td { text
 .grille-mois button { min-height: 46px; border-radius: 10px; display: grid; align-content: center; justify-items: center; gap: 3px; } .grille-mois button[data-auj] { box-shadow: inset 0 0 0 2px var(--encre); font-weight: 600; }
 .points { display: flex; gap: 3px; height: 8px; } .points i { width: 8px; height: 8px; border-radius: 50%; background: var(--t); box-shadow: 0 0 0 1px var(--carte); }
 .choix > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; } .choix button { min-height: 44px; padding: 0 14px; background: var(--creux); border-radius: 10px; font-weight: 600; }
+
+.tournage { background: var(--creux); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; } .tournage b { display: flex; align-items: center; gap: 8px; } .tournage p { margin: 0; }

@@ -4,7 +4,7 @@ import { avertissements, dureeTexte, lire } from '../lib/calculs'
 import { dateCourte, dateLongue, jourMois, numeroSemaine, plusJours } from '../lib/dates'
 import { SPORTS } from '../lib/resume'
 import type { Seance, TypeSeance } from '../types'
-import { aller, Bandeau, Champ, cocher, LigneSeance, Liste, Note, Page, Pastille, revenir, TYPES, useApp, Zone } from '../ui'
+import { aller, Bandeau, BlocTournage, Champ, cocher, LigneSeance, Liste, Note, Page, Pastille, revenir, TYPES, useApp, Zone } from '../ui'
 
 export function Plan({ route }: { route: string[] }) {
   const { d } = useApp()
@@ -43,6 +43,7 @@ function Fiche({ s }: { s: Seance }) {
     <section className="carte prochaine" data-type={s.type}><p className="quand">{dateLongue(s.date)}</p>
       <p className="infos"><Pastille type={s.type} />{s.duree_min && <span>{s.duree_texte}</span>}<span>{s.intensite}</span>{s.facultatif && <span className="badge">facultatif</span>}{s.saute && <span className="badge">sautée (pause)</span>}</p>
       <p>{s.detail}</p>
+      <BlocTournage t={s.tournage} />
       {(s.km_prevus_estimes || s.dplus_prevu_estime) && <p className="doux">Prévu : {[s.km_prevus_estimes && `environ ${s.km_prevus_estimes.toLocaleString('fr-FR')} km`, s.dplus_prevu_estime && `${s.dplus_prevu_estime} m D+`].filter(Boolean).join(', ')}</p>}
       <div className="actions"><button className={s.fait ? 'secondaire' : 'principal'} onClick={() => cocher(s, dire)}>{s.fait ? 'Faite. Annuler ?' : 'Fait'}</button>{s.type !== 'repos' && <a className="secondaire" href={`#/saisir/seance/${s.id}`}>Saisir la sortie</a>}</div></section>
     {liees.length > 0 && <section className="carte"><h2>Sortie saisie</h2>{liees.map(a => <a className="rang" key={a.id} href={`#/saisir/modifier/${a.id}`}><span>{SPORTS[a.sport]}</span><b>{[a.km != null && `${a.km.toLocaleString('fr-FR')} km`, a.dureeMin && dureeTexte(a.dureeMin)].filter(Boolean).join(' · ') || 'Ouvrir'}</b></a>)}</section>}
@@ -61,7 +62,7 @@ function Formulaire({ s }: { s?: Seance }) {
   const [v, setV] = useState({ titre: s?.titre ?? '', type: s?.type ?? 'velo_ht' as TypeSeance, date: s?.date ?? auj, detail: s?.detail ?? '', h: s?.duree_min ? String(Math.floor(s.duree_min / 60)) : '', m: s?.duree_min ? String(s.duree_min % 60) : '', intensite: s?.intensite ?? '', facultatif: s?.facultatif ?? false, km: s?.km_prevus_estimes?.toLocaleString('fr-FR') ?? '' })
   const maj = (x: Partial<typeof v>) => setV({ ...v, ...x })
   const min = (lire(v.h) ?? 0) * 60 + (lire(v.m) ?? 0) || null
-  const neuve: Seance = { id: s?.id ?? 'nouvelle', semaine: s?.semaine ?? '', phase: s?.phase ?? d.seances.findLast(x => x.date <= v.date)?.phase ?? '', dplus_prevu_estime: s?.dplus_prevu_estime ?? null, fait: s?.fait ?? false, ressenti: s?.ressenti ?? null, notes: s?.notes ?? '', saute: s?.saute ?? false,
+  const neuve: Seance = { id: s?.id ?? 'nouvelle', semaine: s?.semaine ?? '', phase: s?.phase ?? d.seances.findLast(x => x.date <= v.date)?.phase ?? '', dplus_prevu_estime: s?.dplus_prevu_estime ?? null, fait: s?.fait ?? false, ressenti: s?.ressenti ?? null, notes: s?.notes ?? '', saute: s?.saute ?? false, ...(s?.tournage ? { tournage: s.tournage } : {}),
     titre: v.titre.trim(), type: v.type, date: v.date, detail: v.detail, duree_min: min, duree_texte: min === s?.duree_min && s ? s.duree_texte : min ? dureeTexte(min) : '', intensite: v.intensite, facultatif: v.facultatif, km_prevus_estimes: lire(v.km) }
   const w = v.date ? avertissements(neuve, v.date, d.seances, d.courses) : []
   return <Page titre={s ? 'Modifier la séance' : 'Ajouter une séance'} retour="plan"><form className="carte" onSubmit={async e => { e.preventDefault(); await db.seances.put({ ...neuve, id: s?.id ?? nouvelId('s') }); dire(s ? 'Séance modifiée' : 'Séance ajoutée'); revenir('plan') }}>

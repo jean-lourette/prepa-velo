@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useState, type ReactNode } from 'react'
-import type { Donnees, Seance, TypeSeance } from './types'
+import type { Donnees, Seance, Tournage, TypeSeance } from './types'
 import { dateCourte } from './lib/dates'
 import { db } from './db'
 
@@ -30,6 +30,11 @@ export function Page({ titre, retour, action, children }: { titre: string; retou
 }
 export const Pastille = ({ type }: { type: TypeSeance }) => <span className="pastille" data-type={type}>{TYPES[type]}</span>
 
+export const aFilmer = (t?: Tournage) => !!t && t.niveau !== 'Rien'
+/** Ce qu'il faut filmer pendant une séance. Sans consigne, on n'affiche rien. */
+export const BlocTournage = ({ t }: { t?: Tournage }) => !t ? null : !aFilmer(t) ? <p className="doux">Rien à filmer pendant cette séance.</p>
+  : <div className="tournage"><b><Icone n="reseaux" t={20} /> À filmer : {t.niveau.toLowerCase()}</b><p>{t.quoi}</p>{t.pour && <p className="doux">Pour : {t.pour}</p>}</div>
+
 export const cocher = async (s: Seance, dire: (t: string) => void) => {
   await db.seances.update(s.id, s.fait ? { fait: false } : { fait: true, saute: false })
   dire(s.fait ? 'Séance remise à faire' : 'Séance faite')
@@ -42,7 +47,7 @@ export function LigneSeance({ s }: { s: Seance }) {
       <span className="quand">{dateCourte(s.date)}{s.date === auj && <b> · aujourd'hui</b>}</span>
       <strong>{s.titre}</strong>
       <span className="infos"><Pastille type={s.type} />{[s.duree_texte !== 'Course' && s.duree_texte !== '—' && s.duree_texte, s.type !== 'competition' && s.type !== 'repos' && s.intensite].filter(Boolean).map(x => <span key={x as string}>{x}</span>)}
-        {s.type === 'competition' && <span className="badge">course</span>}{s.facultatif && <span className="badge">facultatif</span>}{s.saute && <span className="badge">sautée (pause)</span>}</span>
+        {s.type === 'competition' && <span className="badge">course</span>}{s.facultatif && <span className="badge">facultatif</span>}{aFilmer(s.tournage) && <span className="badge">à filmer</span>}{s.saute && <span className="badge">sautée (pause)</span>}</span>
     </a>
   </li>
 }

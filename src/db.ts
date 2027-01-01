@@ -48,7 +48,7 @@ const versSeance = (s: any): Seance => ({
   id: String(s.id), semaine: s.semaine ?? '', date: s.date, titre: s.titre, type: s.type, detail: s.detail ?? '',
   duree_texte: s.duree_texte ?? '', duree_min: s.duree_min ?? null, intensite: s.intensite ?? '', phase: s.phase ?? '',
   facultatif: !!s.facultatif, km_prevus_estimes: s.km_prevus_estimes ?? null, dplus_prevu_estime: s.dplus_prevu_estime ?? null,
-  fait: !!s.fait, ressenti: s.ressenti ?? null, notes: s.notes ?? s.mes_donnees ?? '', saute: !!s.saute,
+  fait: !!s.fait, ressenti: s.ressenti ?? null, notes: s.notes ?? s.mes_donnees ?? '', saute: !!s.saute, ...(s.tournage ? { tournage: s.tournage } : {}),
 })
 const lundiInitial = (seances: Seance[]) => {
   const p = [...seances].sort((a, b) => a.date.localeCompare(b.date))[0]
@@ -127,7 +127,7 @@ export async function importerPlan(j: any) {
       const n = neuves.find(s => s.date === a.date && s.type === a.type && !pris.has(s.id))
       if (n) {
         pris.add(n.id); lien.set(a.id, n.id)
-        Object.assign(n, { fait: a.fait || n.fait, saute: a.saute, ressenti: a.ressenti ?? n.ressenti, notes: a.notes || n.notes })
+        Object.assign(n, { fait: a.fait || n.fait, saute: a.saute, ressenti: a.ressenti ?? n.ressenti, notes: a.notes || n.notes, ...(a.tournage && !n.tournage ? { tournage: a.tournage } : {}) })
       } else if (a.fait || acts.some(x => x.seanceId === a.id)) gardees.push(a) // faite mais absente du nouveau plan
     }
     const ids = new Set(neuves.map(s => s.id))
@@ -190,51 +190,57 @@ export async function changerPiece(pieceId: string, date: string, note: string) 
   await db.evenements.add({ id: nouvelId('e'), pieceId, type: 'changement', date, usure: null, note, exclus: memeJour })
 }
 
-// ——— Changement de plan livré avec une mise à jour, appliqué une seule fois
-const MAJ = 'noel-2026'
+// ——— Programme livré avec une mise à jour : plan, courses, tournages et publications, appliqué une seule fois
+const MAJ = 'programme-2027-01-01'
 export const majAFaire = (d: Donnees) => !d.meta.majs?.includes(MAJ)
-/** Ride de Noël le 23/12, footing le 24/12, test FTP le 30/12 à la place de l'endurance. Ne touche pas à ce qui est fait ou déjà réglé à la main. */
-export const appliquerMaj = () => db.transaction('rw', db.seances, db.activites, db.meta, async () => {
-  const majs = ((await db.meta.get('majs'))?.valeur ?? []) as string[]
-  if (majs.includes(MAJ)) return false
-  await majMeta({ majs: [...majs, MAJ] })
-  const [test, footing, endurance] = await db.seances.bulkGet(['s001', 's002', 's005'])
-  if (test?.type !== 'test' || footing?.type !== 'course_a_pied') return false // autre plan importé
-  const ride = '2026-12-23', ftp = '2026-12-30'
-  // Un ride déjà ajouté à la main est déplacé plutôt que doublé.
-  const perso = (await db.seances.where('date').between('2026-12-21', '2026-12-27', true, true).toArray())
-    .filter(s => !/^s\d{3}$/.test(s.id) && ['velo_route', 'velo_ht', 'bonus'].includes(s.type))
-  const noel = perso.find(s => /no[eë]l|défi/i.test(s.titre))
-  if (noel) { if (!noel.fait) await db.seances.update(noel.id, { date: ride }) }
-  else if (!perso.some(s => s.date === ride)) await db.seances.add({
-    ...footing, id: 'noel2026', date: ride, titre: 'Ride de Noël', type: 'velo_route', detail: '20 km tranquilles pour ton défi de Noël, en Z2, sans forcer.',
-    duree_texte: '1h', duree_min: 60, intensite: 'Z2', facultatif: false, km_prevus_estimes: 20, dplus_prevu_estime: null, fait: false, ressenti: null, notes: '', saute: false })
-  if (footing.date === ride && !footing.fait) await db.seances.update('s002', { date: '2026-12-24', detail: footing.detail.replace('après le test', 'après le ride de Noël') })
-  if (test.fait) return true
-  const bouge = test.date === '2026-12-22'
-  if (bouge) {
-    await db.seances.update('s001', { date: ftp, semaine: endurance?.semaine ?? test.semaine })
-    const lire = async (c: string) => (await db.meta.get(c))?.valeur
-    const t = await lire('testsPlanifies') as Meta['testsPlanifies'], p = await lire('protocoleFtp') as Meta['protocoleFtp']
-    await majMeta({ testsPlanifies: { ...t, ftp: t.ftp.map(x => (x === test.date ? ftp : x)) }, protocoleFtp: p.map(e => ({ ...e, texte: e.texte.replace('Mardi 22 décembre', 'Mercredi 30 décembre') })) })
-  }
-  if ((bouge || test.date === ftp) && endurance?.date === ftp && !endurance.fait
-    && !(await db.activites.where('seanceId').equals('s005').count())) await db.seances.delete('s005')
-  return true
-})
+const egal = (a: unknown, b: unknown) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '')
+/** Champ par champ : ce qui a été changé sur le téléphone depuis la version livrée avant est gardé, le reste prend la nouvelle valeur. */
+function fusion<T extends object>(tel: T, avant: T | undefined, neuf: T, priorite: (keyof T)[] = []): T {
+  const r = { ...tel } as T
+  for (const k of Object.keys(neuf) as (keyof T)[]) if (!avant || egal(tel[k], avant[k]) || (priorite.includes(k) && !egal(avant[k], neuf[k]))) r[k] = neuf[k]
+  return r
+}
+/** Séances dont l'identifiant a changé de sens entre les deux plans (null : remplacée, undefined : ajoutée à la main). */
+const suite = (s: Seance): string | null | undefined => s.id === 'noel2026' ? 's001' : s.id === 's001' && s.type === 'test' ? 's005' : ['s004', 's005', 's006'].includes(s.id) ? null : /^s\d{3}$/.test(s.id) ? s.id : undefined
 
-// ——— Calendrier éditorial livré avec une mise à jour, ajouté une seule fois
-const CALENDRIER = 'calendrier-2026-12-23'
-export const calendrierAFaire = (d: Donnees) => !d.meta.majs?.includes(CALENDRIER)
-/** Ajoute les publications livrées sans toucher à celles déjà saisies ; une même date avec le même titre n'est pas doublée. */
-export const ajouterCalendrier = (j: any) => db.transaction('rw', db.posts, db.meta, async () => {
-  if (!Array.isArray(j?.posts) || !j.posts.every((p: any) => p?.id && p.titre && p.statut)) throw new Error('Le calendrier reçu est incomplet.')
-  const majs = ((await db.meta.get('majs'))?.valeur ?? []) as string[]
-  if (majs.includes(CALENDRIER)) return 0
-  const cle = (p: Post) => `${p.date}|${p.titre.trim().toLowerCase()}`
-  const la = await db.posts.toArray(), ids = new Set(la.map(p => p.id)), vus = new Set(la.map(cle))
-  const neuves = (j.posts as Post[]).filter(p => !ids.has(p.id) && !vus.has(cle(p)))
-  await db.posts.bulkAdd(neuves)
-  await majMeta({ majs: [...majs, CALENDRIER] })
-  return neuves.length
+export const appliquerProgramme = (j: any) => db.transaction('rw', [db.seances, db.activites, db.courses, db.posts, db.meta], async () => {
+  if (![j?.seances, j?.courses, j?.coursesAvant, j?.posts, j?.postsAvant, j?.tournages].every(x => Array.isArray(x) && x.length)) throw new Error('La mise à jour reçue est incomplète.')
+  const lire = async <K extends keyof Meta>(c: K) => (await db.meta.get(c))?.valeur as Meta[K] | undefined
+  const majs = (await lire('majs')) ?? []
+  if (majs.includes(MAJ)) return false
+  // Séances : le nouveau plan fait foi, sauf pour ce qui est déjà fait, noté ou ajouté à la main.
+  const neuves = new Map<string, Seance>(j.seances.map((s: any) => [String(s.id), versSeance(s)])), lien = new Map<string, string>(), pris = new Set<string>()
+  const acts = await db.activites.toArray(), reste: Seance[] = []
+  const reprendre = (a: Seance, n: Seance) => {
+    pris.add(n.id); lien.set(a.id, n.id)
+    Object.assign(n, { date: a.fait && !n.fait ? a.date : n.date, fait: a.fait || n.fait, saute: a.saute && !n.fait, ressenti: a.ressenti ?? n.ressenti, notes: a.notes || n.notes })
+  }
+  for (const a of await db.seances.toArray()) { const n = neuves.get(suite(a) ?? ''); if (n && !pris.has(n.id)) reprendre(a, n); else reste.push(a) }
+  for (const a of reste) {
+    const vecue = a.fait || !!a.notes || a.ressenti != null || acts.some(x => x.seanceId === a.id)
+    if (suite(a) === null && !vecue) continue
+    const n = [...neuves.values()].find(x => x.date === a.date && x.type === a.type && !pris.has(x.id))
+    if (n) reprendre(a, n)
+    else { const id = neuves.has(a.id) ? nouvelId('g') : a.id; lien.set(a.id, id); pris.add(id); neuves.set(id, { ...a, id }) }
+  }
+  await db.seances.clear(); await db.seances.bulkAdd([...neuves.values()])
+  for (const x of acts) if (x.seanceId && lien.get(x.seanceId) !== x.seanceId) await db.activites.update(x.id, { seanceId: lien.get(x.seanceId) ?? null })
+  const pauses = (await lire('pauses')) ?? [], ravitos = (await lire('ravitos')) ?? {}
+  // Courses
+  for (const c of j.courses as Course[]) {
+    const { ancienId, ...avant } = j.coursesAvant.find((x: any) => x.id === c.id) ?? {}, tel = (ancienId && await db.courses.get(ancienId)) || await db.courses.get(c.id)
+    if (ancienId && ancienId !== c.id) await db.courses.delete(ancienId)
+    await db.courses.put(tel ? fusion<Course>({ ...tel, id: c.id }, avant as Course, c, ['date', 'date_texte']) : c)
+  }
+  // Publications
+  const avant = new Map<string, Post>(j.postsAvant.map((p: Post) => [p.id, p])), dejaLa = majs.includes('calendrier-2026-12-23'), cle = (p: Post) => `${p.date}|${p.titre.trim().toLowerCase()}`
+  const tel = new Map((await db.posts.toArray()).map(p => [p.id, p])), vus = new Set([...tel.values()].filter(p => !avant.has(p.id)).map(cle))
+  for (const p of j.posts as Post[]) {
+    const t = tel.get(p.id), a = avant.get(p.id)
+    if (t) { if (t.statut !== 'publie' || a?.statut === 'publie') await db.posts.put(fusion(t, a, p, ['date'])) }
+    else if (!(dejaLa && a && egal(a, p)) && !vus.has(cle(p))) await db.posts.put(p) // une fiche inchangée et absente a été supprimée exprès
+  }
+  await majMeta({ majs: [...majs, MAJ], testsPlanifies: j.testsPlanifies, protocoleFtp: j.protocoleFtp, tournages: j.tournages,
+    pauses: pauses.map(p => ({ ...p, seances: p.seances.flatMap(i => lien.get(i) ?? []) })), ravitos: Object.fromEntries(Object.entries(ravitos).flatMap(([k, v]) => lien.has(k) ? [[lien.get(k)!, v]] : [])) })
+  return true
 })

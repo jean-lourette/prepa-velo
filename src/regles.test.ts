@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto'
 import { existsSync, readFileSync } from 'node:fs'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as c from './lib/calculs'
 import * as j from './lib/dates'
-import { ajouterCalendrier, annulerPause, calendrierAFaire, appliquerMaj, changerPiece, charger, creerPause, db, enregistrerActivite, exporter, importer, importerPlan, initialiser, supprimerActivite } from './db'
-import type { Activite, Post, Seance, Sport } from './types'
+import { annulerPause, appliquerProgramme, changerPiece, charger, creerPause, db, enregistrerActivite, exporter, importer, importerPlan, initialiser, majAFaire, supprimerActivite } from './db'
+import type { Activite, Post, Sport } from './types'
 
 const CHEMIN = '../donnees-initiales.json' // données personnelles : hors du dépôt
 const depart = existsSync(CHEMIN) ? JSON.parse(readFileSync(CHEMIN, 'utf8')) : null
@@ -114,30 +114,58 @@ describe.skipIf(!depart)('avec les données de départ', () => {
     const { posts, ...anciennes } = s.tables; await importer({ ...s, version: 1, tables: anciennes }); expect((await tout()).posts).toEqual([]); expect((await tout()).seances).toHaveLength(91)
     await expect(importer({ ...s, tables: anciennes })).rejects.toThrow()
   })
-  it('calendrier livré : ajouté une fois, sans toucher aux publications déjà saisies', async () => {
-    const post = (id: string, titre: string): Post => ({ id, date: '2027-01-05', heure: '', titre, reseaux: [], format: 'Vidéo', statut: 'idee', accroche: '', contenu: '', legende: '', lien: '' })
-    await db.posts.bulkAdd([post('moi', 'Épisode A'), { ...post('calP2', 'À moi'), statut: 'pret' }])
-    await expect(ajouterCalendrier({ posts: [{ id: 'x' }] })).rejects.toThrow(); expect(calendrierAFaire(await tout())).toBe(true)
-    const livre = { posts: [post('calP1', 'ÉPISODE A'), post('calP2', 'autre'), post('calP3', 'Épisode C')] }
-    expect(await ajouterCalendrier(livre)).toBe(1); let d = await tout()
-    expect(d.posts.map(p => p.id)).toEqual(['calP2', 'calP3', 'moi']); expect(d.posts[0]).toMatchObject({ titre: 'À moi', statut: 'pret' }); expect(calendrierAFaire(d)).toBe(false)
-    await db.posts.delete('calP3'); expect(await ajouterCalendrier(livre)).toBe(0); expect((await tout()).posts).toHaveLength(2)
-    await appliquerMaj(); expect((await tout()).meta.majs).toHaveLength(2)
+})
+
+const CHEMIN_MAJ = '../maj-2027-01-01.json', maj = existsSync(CHEMIN_MAJ) ? JSON.parse(readFileSync(CHEMIN_MAJ, 'utf8')) : null
+describe.skipIf(!depart || !maj)('programme 2027', () => {
+  const noel = async () => { // l'état laissé par les mises à jour de décembre
+    await initialiser(depart); const s2 = (await db.seances.get('s002'))!
+    await db.seances.add({ ...s2, id: 'noel2026', date: '2026-12-23', titre: 'Ride de Noël', type: 'velo_route' })
+    await db.seances.update('s002', { date: '2026-12-24' }); await db.seances.update('s001', { date: '2026-12-30' }); await db.seances.delete('s005')
+    await db.posts.bulkAdd(maj.postsAvant); await db.meta.put({ cle: 'majs', valeur: ['noel-2026', 'calendrier-2026-12-23'] })
+  }
+  const attendu = () => maj.seances.map((s: any) => `${s.date} ${s.titre} ${s.fait}`).sort()
+  const obtenu = async () => (await tout()).seances.map(s => `${s.date} ${s.titre} ${s.fait}`).sort()
+  const ordre = (l: Post[]) => [...l].sort((a, b) => a.id.localeCompare(b.id))
+  it('donne exactement le nouveau plan et le nouveau calendrier, depuis décembre comme depuis zéro', async () => {
+    for (const preparer of [noel, () => initialiser(depart)]) {
+      await preparer(); expect(majAFaire(await tout())).toBe(true); expect(await appliquerProgramme(maj)).toBe(true)
+      const d = await tout(); expect(await obtenu()).toEqual(attendu()); expect(ordre(d.posts)).toEqual(ordre(maj.posts)); expect(d.activites).toHaveLength(19)
+      expect(d.courses.map(x => x.id).sort()).toEqual(maj.courses.map((x: any) => x.id).sort()); expect(d.courses.filter(x => x.date === '2027-04-25')).toHaveLength(1)
+      expect(d.meta.testsPlanifies).toEqual({ ftp: ['2027-01-02', '2027-02-22'], cinqKm: ['2027-01-07'] }); expect(await kms()).toEqual([503.75, 324.13])
+      for (const s of d.seances) expect(`S${j.numeroSemaine(s.date, d.meta.lundiS1)}`).toBe(s.semaine)
+      expect(d.seances.find(s => s.date === '2027-01-09')!.tournage!.niveau).toBe('Quelques plans + photo')
+      expect(await appliquerProgramme(maj)).toBe(false); expect(majAFaire(d)).toBe(false)
+    }
   })
-  it('mise à jour du plan : ride le 23, footing le 24, FTP le 30/12, une seule fois', async () => {
-    const autres = (l: Seance[]) => l.filter(s => !['s001', 's002', 's005', 'noel2026'].includes(s.id))
-    await db.seances.update('s003', { notes: 'à moi' }); const avant = await tout()
-    expect(await appliquerMaj()).toBe(true); const d = await tout()
-    expect(d.seances.filter(s => s.date <= '2026-12-30').map(s => `${s.date} ${s.titre}`)).toEqual(['2026-12-23 Ride de Noël', '2026-12-24 Footing détente', '2026-12-26 Sortie Z2', '2026-12-28 Footing + accélérations', '2026-12-30 Test FTP #1'])
-    expect(autres(d.seances)).toEqual(autres(avant.seances)); expect(d.activites).toEqual(avant.activites)
-    expect(d.meta.testsPlanifies.ftp).toEqual(['2026-12-30', '2027-02-22']); expect(d.meta.protocoleFtp[0].texte).toMatch(/^Mercredi 30 décembre/)
-    await db.seances.update('s001', { date: '2026-12-31' }); expect(await appliquerMaj()).toBe(false); expect((await db.seances.get('s001'))!.date).toBe('2026-12-31')
+  it('garde ce qui a été fait, noté, saisi ou modifié sur le téléphone', async () => {
+    await noel()
+    await enregistrerActivite(act('velo_dehors', 21, '2026-12-23', { id: 'ride', seanceId: 'noel2026', ressenti: 4 }))
+    await db.seances.update('s003', { fait: true, notes: 'vent' }); await db.seances.update('s004', { fait: true })
+    await db.seances.add({ ...(await db.seances.get('s010'))!, id: 'sperso', date: '2027-02-02', titre: 'À moi' })
+    await db.courses.update('duathlon_avril', { statut: 'inscrit' })
+    await db.posts.update('calP052', { legende: 'ma légende' }); await db.posts.update('calP024', { statut: 'publie' }); await db.posts.delete('calP119'); await db.posts.delete('calP015')
+    await db.posts.add({ ...maj.posts[0], id: 'pmoi', titre: 'Mon post', date: '2027-01-03' })
+    await appliquerProgramme(maj); const d = await tout(), s = (id: string) => d.seances.find(x => x.id === id), p = (id: string) => d.posts.find(x => x.id === id)
+    expect(s('s001')).toMatchObject({ date: '2026-12-23', fait: true, ressenti: 4 }); expect(d.activites.find(a => a.id === 'ride')!.seanceId).toBe('s001')
+    expect(s('s003')).toMatchObject({ date: '2026-12-27', notes: 'vent' }); expect(d.seances.filter(x => x.date === '2026-12-28')).toHaveLength(1); expect(s('sperso')).toBeDefined(); expect(d.seances).toHaveLength(93)
+    expect(d.courses.find(x => x.date === '2027-04-25')!.statut).toBe('inscrit')
+    expect(p('calP052')).toMatchObject({ legende: 'ma légende', date: '2027-02-10' }); expect(p('calP024')).toMatchObject({ statut: 'publie', date: '2027-01-09' })
+    expect(p('calP119')).toBeUndefined(); expect(p('calP015')).toMatchObject({ date: '2027-01-19' }); expect(p('pmoi')).toBeDefined()
   })
-  it('mise à jour du plan : respecte ce qui est déjà fait ou déjà réglé', async () => {
-    await db.seances.update('s001', { fait: true }); const modele = (await db.seances.get('s003'))!
-    await appliquerMaj(); expect(await db.seances.get('s001')).toMatchObject({ date: '2026-12-22', fait: true }); expect(await db.seances.get('s005')).toBeDefined()
-    await initialiser(depart); await db.seances.update('s001', { date: '2026-12-30' }); await db.seances.put({ ...modele, id: 'sperso', titre: 'Défi Noël', date: '2026-12-25' })
-    await appliquerMaj(); const b = (await tout()).seances
-    expect(b.filter(s => s.date === '2026-12-30').map(s => s.id)).toEqual(['s001']); expect(b.filter(s => s.date === '2026-12-23').map(s => s.id)).toEqual(['sperso'])
+  it('un fichier incomplet ne touche à rien', async () => { await noel(); await expect(appliquerProgramme({ seances: maj.seances })).rejects.toThrow(); expect(majAFaire(await tout())).toBe(true); expect(await db.seances.get('noel2026')).toBeDefined() })
+  it('notifications : le texte vient du téléphone', async () => {
+    const montre: any[] = [], ecoute: Record<string, (e: any) => void> = {}
+    const sw = { registration: { scope: 'https://x/', showNotification: async (titre: string, o: any) => { montre.push({ titre, ...o }) } }, addEventListener: (n: string, f: any) => { ecoute[n] = f } }
+    new Function('self', 'indexedDB', readFileSync('public/notifs-sw.js', 'utf8'))(sw, indexedDB)
+    const recevoir = async (jour: string, moment: string) => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${jour}T09:00:00`) }); let p: any; ecoute.push({ data: { text: () => moment }, waitUntil: (x: any) => { p = x } }); await p; vi.useRealTimers(); return montre.at(-1) }
+    await initialiser(depart); await appliquerProgramme(maj)
+    const sortie = await recevoir('2027-01-09', 'matin')
+    expect(sortie.titre).toBe("Aujourd'hui : Sortie longue"); expect(sortie.body).toBe(`1h45 · Z2 · environ 38 km\nÀ filmer : ${maj.seances.find((s: any) => s.id === 's009').tournage.quoi}`); expect(sortie.data).toBe('#/plan/s009')
+    expect(await recevoir('2027-01-04', 'matin')).toMatchObject({ titre: "À filmer aujourd'hui" })
+    expect((await recevoir('2027-01-07', 'soir')).body).toBe(`${maj.posts.find((p: Post) => p.date === '2027-01-07').titre} (Vidéo face cam)`); expect((await recevoir('2027-03-16', 'soir')).titre).toBe('2 publications à mettre en ligne')
+    await db.seances.update('s009', { fait: true }); expect((await recevoir('2027-01-09', 'matin')).titre).toBe("Pas de séance aujourd'hui")
+    const { prive } = { prive: depart.evenements_sante.map((e: any) => e.libelle) } // rien de médical sur l'écran verrouillé
+    for (const s of maj.seances.filter((x: any) => !x.fait && x.type !== 'repos')) { const n = await recevoir(s.date, 'matin'); for (const mot of prive.join(' ').split(/[^\p{L}]+/u).filter((w: string) => w.length > 8)) expect(`${n.titre} ${n.body}`.toLowerCase()).not.toContain(mot.toLowerCase()) }
   })
 })

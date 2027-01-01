@@ -6,7 +6,10 @@ export interface Seance {
   duree_texte: string; duree_min: number | null; intensite: string; phase: string; facultatif: boolean
   km_prevus_estimes: number | null; dplus_prevu_estime: number | null
   fait: boolean; ressenti: number | null; notes: string; saute: boolean
+  /** Ce qu'il faut filmer pendant la séance, et pour quel contenu. */
+  tournage?: Tournage
 }
+export interface Tournage { niveau: string; quoi: string; pour: string }
 export interface LigneProduit { produitId: string; nom: string; glucides: number; volumeMl: number | null; quantite: number }
 export interface NutritionEffort { produits: LigneProduit[]; volumeMl: number | null; boisson: string; tolerance: number | null; note: string }
 export interface Activite {
@@ -61,6 +64,10 @@ export interface Meta {
   vitesseDehors: number; vitesseHt: number
   /** Changements de plan livrés avec une mise à jour, déjà appliqués. */
   majs?: string[]
+  /** Tournages à la maison, sans séance. */
+  tournages?: (Tournage & { id: string; date: string; fait: boolean })[]
+  /** Abonnement de ce téléphone dont le code a été envoyé, ou 'plus_tard'. */
+  notifs?: string
 }
 export interface Donnees {
   seances: Seance[]; activites: Activite[]; courses: Course[]; pieces: Piece[]; evenements: EvenementPiece[]
